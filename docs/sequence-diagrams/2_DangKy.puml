@@ -1,0 +1,68 @@
+@startuml Đăng ký tài khoản
+title Biểu đồ tuần tự: Đăng ký tài khoản
+
+actor "Người dùng" as User
+participant "Giao diện\n(React Client)" as Client
+participant "API Server\n(Express)" as Server
+participant "UserController" as Controller
+participant "UserRepository" as Repo
+participant "Mail Service" as Mail
+database "MongoDB" as DB
+
+User -> Client: Nhập thông tin đăng ký\n(fullName, email, password, phone)
+activate Client
+
+Client -> Client: Validate dữ liệu đầu vào
+
+alt Dữ liệu không hợp lệ
+    Client --> User: Hiển thị lỗi validation
+else Dữ liệu hợp lệ
+    Client -> Server: POST /api/user/sign-up\n{fullName, email, password, phone}
+    activate Server
+    
+    Server -> Controller: registerUser(req, res)
+    activate Controller
+    
+    Controller -> Repo: findUser({email})
+    activate Repo
+    
+    Repo -> DB: Query tìm user theo email
+    activate DB
+    DB --> Repo: User data / null
+    deactivate DB
+    
+    Repo --> Controller: User object / null
+    deactivate Repo
+    
+    alt Email đã tồn tại
+        Controller --> Server: status(400)\n"Email người dùng đã được sử dụng"
+        Server --> Client: Error response
+        Client --> User: Hiển thị thông báo email đã tồn tại
+    else Email chưa tồn tại
+        Controller -> Repo: createUser({email, fullName, password, phone})
+        activate Repo
+        
+        Repo -> Repo: Hash password (bcrypt)
+        Repo -> DB: Insert new user
+        activate DB
+        DB --> Repo: Created user
+        deactivate DB
+        
+        Repo --> Controller: New user object
+        deactivate Repo
+        
+        Controller ->> Mail: sendEmailCreateUser({fullName, email, password})
+        note right of Mail: Gửi email bất đồng bộ\nthông báo tạo tài khoản thành công
+        
+        Controller --> Server: status(201)\n"User created successfully"
+        deactivate Controller
+        
+        Server --> Client: Success response
+        deactivate Server
+        
+        Client --> User: Hiển thị thông báo thành công\nChuyển hướng đến trang đăng nhập
+        deactivate Client
+    end
+end
+
+@enduml

@@ -1,0 +1,61 @@
+@startuml Đăng nhập hệ thống
+title Biểu đồ tuần tự: Đăng nhập hệ thống
+
+actor "Người dùng" as User
+participant "Giao diện\n(React Client)" as Client
+participant "API Server\n(Express)" as Server
+participant "UserController" as Controller
+participant "UserRepository" as Repo
+database "MongoDB" as DB
+
+User -> Client: Nhập email và mật khẩu
+activate Client
+
+Client -> Server: POST /api/user/sign-in\n{email, password}
+activate Server
+
+Server -> Controller: loginUser(req, res)
+activate Controller
+
+Controller -> Repo: findUser({email})
+activate Repo
+
+Repo -> DB: Query tìm user theo email
+activate DB
+DB --> Repo: User data / null
+deactivate DB
+
+Repo --> Controller: User object / null
+deactivate Repo
+
+alt User không tồn tại
+    Controller --> Server: status(400)\n"Người dùng không tồn tại"
+    Server --> Client: Error response
+    Client --> User: Hiển thị thông báo lỗi
+else User tồn tại
+    Controller -> Repo: comparePassword(password, user.password)
+    activate Repo
+    Repo --> Controller: true / false
+    deactivate Repo
+    
+    alt Mật khẩu không đúng
+        Controller --> Server: status(400)\n"Không đúng mật khẩu"
+        Server --> Client: Error response
+        Client --> User: Hiển thị thông báo lỗi
+    else Mật khẩu đúng
+        Controller -> Controller: Tạo Access Token (JWT)
+        Controller -> Controller: Tạo Refresh Token (JWT)
+        Controller --> Server: status(200)\n{access_token, refresh_token, user}
+        deactivate Controller
+        
+        Server --> Client: Response với tokens
+        deactivate Server
+        
+        Client -> Client: Lưu token vào localStorage
+        Client -> Client: Cập nhật Redux state
+        Client --> User: Chuyển hướng tới trang chủ
+        deactivate Client
+    end
+end
+
+@enduml

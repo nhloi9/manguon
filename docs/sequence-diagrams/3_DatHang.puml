@@ -1,0 +1,87 @@
+@startuml Đặt hàng
+title Biểu đồ tuần tự: Đặt hàng sản phẩm
+
+actor "Khách hàng" as User
+participant "Giao diện\n(React Client)" as Client
+participant "API Server\n(Express)" as Server
+participant "AuthMiddleware" as Auth
+participant "OrderController" as OrderCtrl
+participant "OrderRepository" as OrderRepo
+participant "ProductRepository" as ProductRepo
+participant "UserRepository" as UserRepo
+participant "Mail Service" as Mail
+database "MongoDB" as DB
+
+User -> Client: Xác nhận đặt hàng\n{orderItems, shippingAddress, paymentMethod}
+activate Client
+
+Client -> Server: POST /api/order\n{orderData}\nAuthorization: Bearer token
+activate Server
+
+Server -> Auth: verifyToken(req, res, next)
+activate Auth
+
+Auth -> Auth: Decode JWT token
+alt Token không hợp lệ
+    Auth --> Server: status(401) Unauthorized
+    Server --> Client: Error response
+    Client --> User: Yêu cầu đăng nhập lại
+else Token hợp lệ
+    Auth -> Auth: Gắn payload vào req
+    Auth --> Server: next()
+    deactivate Auth
+    
+    Server -> OrderCtrl: createOrder(req, res)
+    activate OrderCtrl
+    
+    OrderCtrl -> DB: startSession() - Bắt đầu transaction
+    activate DB
+    
+    OrderCtrl -> OrderRepo: createOrder({orderData, userId}, session)
+    activate OrderRepo
+    
+    OrderRepo -> DB: Insert order document
+    DB --> OrderRepo: Created order
+    
+    OrderRepo --> OrderCtrl: Order object
+    deactivate OrderRepo
+    
+    OrderCtrl -> UserRepo: increaseOrderNumber(userId, 1, session)
+    activate UserRepo
+    UserRepo -> DB: Update user orderCount
+    UserRepo --> OrderCtrl: Updated
+    deactivate UserRepo
+    
+    loop Với mỗi sản phẩm trong đơn hàng
+        OrderCtrl -> ProductRepo: updateAmountProduct(productId, -quantity, session)
+        activate ProductRepo
+        ProductRepo -> DB: Giảm số lượng tồn kho
+        ProductRepo --> OrderCtrl: Updated
+        deactivate ProductRepo
+        
+        OrderCtrl -> ProductRepo: updateSoldProduct(productId, quantity, session)
+        activate ProductRepo
+        ProductRepo -> DB: Tăng số lượng đã bán
+        ProductRepo --> OrderCtrl: Updated
+        deactivate ProductRepo
+    end
+    
+    OrderCtrl -> DB: commitTransaction()
+    DB --> OrderCtrl: Transaction committed
+    deactivate DB
+    
+    OrderCtrl ->> Mail: sendEmailOrderProduct({fullName, email, orderItems, totalPrice})
+    note right of Mail: Gửi email xác nhận đơn hàng\n(bất đồng bộ)
+    
+    OrderCtrl --> Server: status(200)\n{message: "Order success", order}
+    deactivate OrderCtrl
+    
+    Server --> Client: Success response với order data
+    deactivate Server
+    
+    Client -> Client: Xóa giỏ hàng (Redux)
+    Client --> User: Chuyển hướng đến trang\nđặt hàng thành công
+    deactivate Client
+end
+
+@enduml

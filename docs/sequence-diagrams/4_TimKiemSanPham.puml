@@ -1,0 +1,123 @@
+@startuml Tìm kiếm và lọc sản phẩm
+title Biểu đồ tuần tự: Tìm kiếm và lọc sản phẩm đồng hồ
+
+actor "Khách hàng" as User
+participant "Giao diện\n(React Client)" as Client
+participant "API Server\n(Express)" as Server
+participant "ProductController" as Controller
+participant "ProductRepository" as Repo
+database "MongoDB" as DB
+
+== Tìm kiếm theo tên ==
+
+User -> Client: Nhập từ khóa tìm kiếm
+activate Client
+
+Client -> Client: Debounce input (300ms)
+Client -> Server: GET /api/product/search?name={keyword}
+activate Server
+
+Server -> Controller: findProductByName(req, res)
+activate Controller
+
+Controller -> Repo: findProductByName(name)
+activate Repo
+
+Repo -> DB: Query với regex\n{name: {$regex: keyword, $options: 'i'}}
+activate DB
+DB --> Repo: Danh sách sản phẩm
+deactivate DB
+
+Repo --> Controller: Product list
+deactivate Repo
+
+Controller --> Server: status(200)\n{products}
+deactivate Controller
+
+Server --> Client: Response với danh sách sản phẩm
+deactivate Server
+
+Client --> User: Hiển thị kết quả tìm kiếm
+deactivate Client
+
+== Lọc sản phẩm theo bộ lọc ==
+
+User -> Client: Chọn bộ lọc\n(type, brand, caliber, price range, rating)
+activate Client
+
+Client -> Server: GET /api/product/filter?\ntype={type}&brand={brand}&\ncaliber={caliber}&minPrice={min}&maxPrice={max}
+activate Server
+
+Server -> Controller: findProductByFilter(req, res)
+activate Controller
+
+Controller -> Controller: Xây dựng filter object\ntừ query params
+
+Controller -> Repo: getAllProducts(filter)
+activate Repo
+
+Repo -> DB: Query với điều kiện lọc
+activate DB
+
+note right of DB
+  Filter conditions:
+  - type: loại đồng hồ
+  - brand: thương hiệu
+  - caliber: cỡ máy
+  - price: $gte minPrice, $lte maxPrice
+  - rating: $gte minRating
+end note
+
+DB --> Repo: Filtered products
+deactivate DB
+
+Repo --> Controller: Product list
+deactivate Repo
+
+Controller --> Server: status(200)\n{products}
+deactivate Controller
+
+Server --> Client: Response với sản phẩm đã lọc
+deactivate Server
+
+Client --> User: Hiển thị sản phẩm theo bộ lọc
+deactivate Client
+
+== Xem chi tiết sản phẩm ==
+
+User -> Client: Click vào sản phẩm
+activate Client
+
+Client -> Server: GET /api/product/{productId}
+activate Server
+
+Server -> Controller: getProduct(req, res)
+activate Controller
+
+Controller -> Repo: findProduct({_id: productId})
+activate Repo
+
+Repo -> DB: Query tìm product theo ID
+activate DB
+DB --> Repo: Product document
+deactivate DB
+
+Repo --> Controller: Product object
+deactivate Repo
+
+alt Sản phẩm không tồn tại
+    Controller --> Server: status(400)\n"Product not found"
+    Server --> Client: Error response
+    Client --> User: Hiển thị trang 404
+else Sản phẩm tồn tại
+    Controller --> Server: status(200)\n{product}
+    deactivate Controller
+    
+    Server --> Client: Response với chi tiết sản phẩm
+    deactivate Server
+    
+    Client --> User: Hiển thị trang chi tiết sản phẩm\n(hình ảnh, giá, mô tả, đánh giá)
+    deactivate Client
+end
+
+@enduml

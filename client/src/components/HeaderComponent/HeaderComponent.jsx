@@ -3,7 +3,7 @@ import {Badge, Col, Modal, Popover, Row, message} from 'antd';
 import {HomeOutlined} from '@ant-design/icons';
 
 import SearchComponent from '../SearchComponent/SearchComponent';
-import logo from '../../assets/images/Logo-TWatch.png';
+import logo from '../../assets/images/Logo-TWatch-black.png';
 import TypeComponent from '../TypeComponent/TypeComponent';
 import {
 	UserOutlined,
